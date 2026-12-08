@@ -1,6 +1,6 @@
 ---
 name: http-request-smuggling
-description: Invoke this skill when testing for HTTP request smuggling / desync vulnerabilities across a front-end/back-end pair (proxy, CDN, or load balancer in front of an app server) — parser-discrepancy detection (V-H/H-V), CL.0, 0.CL, TE.0, double-desync, Expect-based desync (CVE-2025-32094/Akamai, T-Mobile, GitLab, Netlify), IIS /con early-response gadgets, and Response Queue Poisoning. Based on James Kettle's PortSwigger Research "HTTP/1.1 Must Die: The Desync Endgame" (Black Hat USA / DEF CON 33, 2025).
+description: Invoke this skill when testing for HTTP request smuggling / desync vulnerabilities across a front-end/back-end pair (proxy, CDN, or load balancer in front of an app server) — parser-discrepancy detection (V-H/H-V), CL.0, 0.CL, TE.0, double-desync, Expect-based desync (CVE-2025-32094/Akamai, T-Mobile, GitLab, Netlify), IIS /con early-response gadgets, and Response Queue Poisoning. Based on James Kettle's PortSwigger Research "HTTP/1.1 Must Die - The Desync Endgame" (Black Hat USA / DEF CON 33, 2025).
 trigger: http request smuggling, desync, cl.0, te.cl, cl.te, http desync, request smuggling, h2 smuggling, te.0, expect desync, 0.cl, response queue poisoning, parser discrepancy, http1 smuggling, request smuggling burp
 ---
 

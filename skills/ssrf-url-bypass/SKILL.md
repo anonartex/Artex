@@ -1,6 +1,6 @@
 ---
 name: ssrf-url-bypass
-description: Invoke this skill when a target accepts a URL/host as input and validates it against a blocklist, allowlist, or loopback/metadata filter — cloud metadata endpoint targeting, loopback/localhost encoding variants, domain-allowlist and CORS-origin bypass tricks, IPv6 edge cases, and fake-relative-URL/Unicode-splitting payloads for defeating the validator. Source: PortSwigger's SSRF URL-validation-bypass cheat sheet.
+description: Invoke this skill when a target accepts a URL/host as input and validates it against a blocklist, allowlist, or loopback/metadata filter — cloud metadata endpoint targeting, loopback/localhost encoding variants, domain-allowlist and CORS-origin bypass tricks, IPv6 edge cases, and fake-relative-URL/Unicode-splitting payloads for defeating the validator. Sourced from PortSwigger's SSRF URL-validation-bypass cheat sheet.
 trigger: ssrf, url bypass, url validation bypass, open redirect bypass, ssrf bypass, cloud metadata, 169.254.169.254, loopback bypass, domain allowlist bypass, redirect bypass, url filter bypass
 ---
 
