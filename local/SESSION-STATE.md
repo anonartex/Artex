@@ -48,7 +48,7 @@ Sections 1 and 2 assigned; section 3 pending; current per-agent visibility:
 
 ## Prompts & Rules
 
-- Active fork prompts: original fork **v1** English prompts (translation v2 was added then deleted/restored).
+- Active fork prompts: original fork **v1** English prompts (translation v2 was added then deleted/restored). Base prompt prepended as new **v2** for planner, mainagent, worker, pentest, retester; custom executors (exploiter/postex/webapp/recon) embed base prompt in their v1.
 - `local/base-prompt.md` (repo copy; workspace copy at `/home/raajee/.openclaw/workspace/coordinator/base-prompt.md`): rule 1 Tor-first egress with clearnet fallback; rule 2 immediate exploitation of findings. Scope wording removed.
 - Exploiter prompt includes base prompt + exploitation instructions; postex prompt includes base prompt + post-exploitation instructions.
 - Global proxy setting: **not configured** in fork DB at capture time.
