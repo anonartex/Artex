@@ -223,6 +223,17 @@ func seedPrompts(pg *db.DB) {
 	}
 }
 
+// executorCoreTools are the minimum task-framework tools every planner executor
+// receives even without an explicit per-agent binding (writeback + basic reads).
+var executorCoreTools = map[string]bool{
+	"record_fact":      true,
+	"insert_assets":    true,
+	"report_finding":   true,
+	"list_assets":      true,
+	"list_findings":    true,
+	"node_detail":      true,
+}
+
 // wireTools seeds the built-in tool catalog (idempotent, first-insert only so page
 // edits survive restart) and wires the DB tools table into the agent runtime: at
 // tool-assembly time each built-in tool is filtered by its agent binding / enabled
@@ -289,7 +300,7 @@ func wireTools(pg *db.DB, domainReg map[string]actool.CoreTool, taskDomainReg ..
 				out = append(out, t)
 				continue
 			}
-			if !row.Enabled || (!contains(row.Agents, agentKey) && !(isExecutor && contains(row.Agents, "worker"))) {
+			if !row.Enabled || (!contains(row.Agents, agentKey) && !(isExecutor && executorCoreTools[row.Key])) {
 				continue // disabled globally or not bound to this agent → drop
 			}
 			out = append(out, resolve(t, row))
