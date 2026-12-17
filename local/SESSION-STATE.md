@@ -15,7 +15,7 @@ Captured: 2026-12-17 12:38 PDT · Host: alexandra-palace (192.168.1.71)
 
 ## Skills (58 in fork image `/app/skills`)
 
-Section 2 assigned (webapp/pentest/exploiter); section 3 pending; current per-agent visibility:
+Sections 1 and 2 assigned; section 3 pending; current per-agent visibility:
 
 - planner: atomic-red-team, credking-operations, edr-bypass-re, tor-egress
 - mainagent: tor-egress
@@ -26,6 +26,7 @@ Section 2 assigned (webapp/pentest/exploiter); section 3 pending; current per-ag
 - exploiter: api-recon, atomic-red-team, caldera-adversary-emulation, codeaudit, credking-operations, edr-bypass-re, exfiltration, exploit-development, linux-privesc, malware-analysis, patch-diff, peass-ng-operations, rea, reverse-engineering, sysinternals-toolkit, third-party-code-review, tor-egress, tunneling-port-forwarding, windows-privesc, youmaypasser-operations, zero-day-research
 - postex: exfiltration, linux-privesc, peass-ng-operations, sysinternals-toolkit, tor-egress, tunneling-port-forwarding, windows-privesc
 - webapp: api-security, email-parser-attacks, http-request-smuggling, payloads-all-the-things, php2shell, playwright-cli, saml-attacks, ssrf-url-bypass, web-pentesting
+- recon: active-recon, api-recon, bbot-recon, dns-recon, external-recon, google-dorking, nmap-scanning, osint-pentest-tools, penetration-testing-wsl, scopesentry, shodan-operations
 - goals/reporter: none
 
 ## Agents on fork
@@ -43,6 +44,7 @@ Section 2 assigned (webapp/pentest/exploiter); section 3 pending; current per-ag
 | exploiter | Exploiter | custom, `interactive_shell=true`, `planner_executor=true`; on-finding trigger parallel, max 10 |
 | postex | Post-Exploitation | custom, `interactive_shell=true`, `planner_executor=true`; section 4 executor |
 | webapp | Web/API | custom, `interactive_shell=true`, `planner_executor=true`; section 2 executor |
+| recon | Recon/OSINT | custom, `interactive_shell=true`, `planner_executor=true`; section 1 executor |
 
 ## Prompts & Rules
 
@@ -72,7 +74,7 @@ Section 2 assigned (webapp/pentest/exploiter); section 3 pending; current per-ag
 ## Open / pending
 
 - Apply base prompt to remaining agents (not done).
-- Assign skillset sections 1 and 3 selectively (section 2 done: webapp + pentest + exploiter).
+- Assign skillset section 3 selectively (sections 1 and 2 done).
 - Configure Global proxy / Tor reachable to Docker if desired (not done).
 - Live `/opt/artex` untouched except earlier requested 58-skills install (uncommitted in live repo).
 - Git repo for live changes not committed.
