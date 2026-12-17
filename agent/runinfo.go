@@ -45,3 +45,17 @@ func RunInfoFrom(ctx context.Context) RunInfo {
 	}
 	return RunInfo{}
 }
+
+type chatTaskIDKey struct{}
+
+// WithChatTaskID attaches the task id a triggered chat session belongs to.
+func WithChatTaskID(ctx context.Context, taskID int64) context.Context {
+	return context.WithValue(ctx, chatTaskIDKey{}, taskID)
+}
+
+func chatTaskIDFrom(ctx context.Context) int64 {
+	if v, ok := ctx.Value(chatTaskIDKey{}).(int64); ok {
+		return v
+	}
+	return 0
+}

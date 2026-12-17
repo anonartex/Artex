@@ -160,7 +160,11 @@ func (c *ChatAgent) Chat(ctx context.Context, agentKey, sessionID, message strin
 	// visible skills/MCP and lets the DB tools table filter/override. DefaultTools
 	// have no tools-table rows, so they always pass through.
 	base := defaultTools(c.workDir) // file tools confined to sessionWorkDir (filetools.go)
-	ctx = WithRunInfo(ctx, RunInfo{SessionID: sessionID})
+	ri := RunInfo{SessionID: sessionID}
+	if tid := chatTaskIDFrom(ctx); tid > 0 {
+		ri.TaskID = tid
+	}
+	ctx = WithRunInfo(ctx, ri)
 	tools, def, cleanup := AugmentTools(ctx, agentKey, base)
 	defer cleanup()
 

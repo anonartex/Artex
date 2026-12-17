@@ -89,8 +89,8 @@ services:
       ARTEX_INTENT_BUDGET_TOKENS: ${ARTEX_INTENT_BUDGET_TOKENS:-}
       ARTEX_INTENT_BUDGET_TURNS: ${ARTEX_INTENT_BUDGET_TURNS:-}
     ports:
-      - "${ARTEX_BIND_ADDR:-127.0.0.1}:8787:8787"
-      - "127.0.0.1:8788:8788"
+      - "0.0.0.0:25058:8787"
+      - "127.0.0.1:25059:8788"
     volumes:
       # Named volumes, not ./data and ./keys bind mounts (local-only deviation, not
       # committed): Docker Desktop for Windows reports a C:\Users\... bind mount to the

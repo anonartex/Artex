@@ -81,7 +81,32 @@ func (s *Server) orchestrationTools() []actool.CoreTool {
 		s.toolUpdateFindingReport(),
 		s.toolGetFindingTraffic(),
 		s.toolBindFindingTraffic(),
+		s.toolListExecutors(),
 	}
+}
+
+// toolListExecutors advertises the task executors the planner may route intents to.
+func (s *Server) toolListExecutors() actool.CoreTool {
+	return roTool("list_executors",
+		"List registered task executors the planner can assign work to. Each entry has key, name, description and visible skills. Pass the executor key in add_intent's executor field; omit it for the default worker.",
+		objSchema(map[string]any{}),
+		func(context.Context, json.RawMessage) (actool.Result, error) {
+			agents, err := s.m.pg.ListAgents()
+			if err != nil {
+				return actool.Errorf(err.Error()), nil
+			}
+			out := make([]map[string]any, 0)
+			for _, a := range agents {
+				if !a.Enabled || !(a.Key == "worker" || a.PlannerExecutor) {
+					continue
+				}
+				skills, _ := s.m.pg.AgentSkillNames(a.ID)
+				out = append(out, map[string]any{
+					"key": a.Key, "name": a.Name, "description": a.Description, "skills": skills,
+				})
+			}
+			return jsonResult(map[string]any{"executors": out})
+		})
 }
 
 // --- schema helpers ---
@@ -532,6 +557,9 @@ func (s *Server) seedOrchestrationTools() {
 	for _, t := range s.orchestrationTools() {
 		schema, _ := json.Marshal(t.InputSchema())
 		bindings := autoAgents
+		if t.Name() == "list_executors" {
+			bindings = json.RawMessage(`["planner"]`)
+		}
 		if t.Name() == "bind_finding_traffic" {
 			bindings = json.RawMessage(`["reporter"]`)
 		}

@@ -63,6 +63,7 @@ export function AgentEditor({ agentKey, onSaved }: { agentKey: string; onSaved?:
   const [llmProfiles, setLlmProfiles] = React.useState<NonNullable<AgentDetail["llm_profiles"]>>([]);
   const [webSearch, setWebSearch] = React.useState(false);
   const [interactiveShell, setInteractiveShell] = React.useState(false);
+  const [plannerExecutor, setPlannerExecutor] = React.useState(false);
   const [wrapup, setWrapup] = React.useState("");
   const [wrapupDefault, setWrapupDefault] = React.useState("");
   const [wrapupTurns, setWrapupTurns] = React.useState("0");
@@ -101,6 +102,7 @@ export function AgentEditor({ agentKey, onSaved }: { agentKey: string; onSaved?:
         setLlmProfiles(d.llm_profiles ?? []);
         setWebSearch(!!d.agent?.web_search);
         setInteractiveShell(!!d.agent?.interactive_shell);
+        setPlannerExecutor(!!d.agent?.planner_executor);
         setWrapup(d.wrapup_prompt ?? "");
         setWrapupDefault(d.wrapup_default ?? "");
         setWrapupTurns(String(d.wrapup_max_turns ?? 0));
@@ -199,6 +201,7 @@ export function AgentEditor({ agentKey, onSaved }: { agentKey: string; onSaved?:
       }
       if (showWebSearch) patch.web_search = webSearch;
       if (showInteractiveShell) patch.interactive_shell = interactiveShell;
+      patch.planner_executor = plannerExecutor;
       await api.saveAgentConfig(agentKey, patch);
       toast.success(t("Run config saved (effective immediately)"));
       reload();
@@ -372,6 +375,21 @@ export function AgentEditor({ agentKey, onSaved }: { agentKey: string; onSaved?:
                       {t(
                         "Once enabled for this Agent (click Save above to apply), persistent PTY session tools (shell_open/send/read/close/list) can drive interactive programs such as msfconsole/ssh/REPL",
                       )}
+                    </span>
+                  </div>
+                </div>
+              )}
+              {isCustom && (
+                <div className="flex items-center gap-3 border-t pt-3">
+                  <Switch
+                    id="planner-executor"
+                    checked={plannerExecutor}
+                    onCheckedChange={setPlannerExecutor}
+                  />
+                  <div className="grid gap-0.5">
+                    <Label htmlFor="planner-executor" className="text-sm">{t("Planner executor")}</Label>
+                    <span className="text-muted-foreground text-xs">
+                      {t("Advertise this Agent to the planner as a task executor. Intents may then set executor to this agent's key; it runs with its own prompt, skills, tools and shell.")}
                     </span>
                   </div>
                 </div>

@@ -223,6 +223,19 @@ func New(ctx context.Context, m *Manager, skillDir string, dataDir string, keyDi
 		b := s.agentsForTask(t)
 		return b.pl, b.wk
 	})
+	s.engine.SetExecutorResolver(func(t *Task, key string) (*agent.Worker, error) {
+		a, err := m.pg.GetAgentByKey(key)
+		if err != nil {
+			return nil, err
+		}
+		if a == nil || !a.Enabled || !(a.Key == "worker" || a.PlannerExecutor) {
+			return nil, fmt.Errorf("executor %q is not a registered planner executor", key)
+		}
+		if key == "worker" {
+			return s.agentsForTask(t).wk, nil
+		}
+		return s.buildExecutorWorker(t, key), nil
+	})
 	// Global readiness (Ready()/llm_configured): a global active LLM provider is
 	// installed. Task-level runnability is separate (ReadyFor → the resolver above).
 	s.engine.SetReadiness(func() bool {
@@ -277,7 +290,29 @@ func New(ctx context.Context, m *Manager, skillDir string, dataDir string, keyDi
 		})
 		wireAgentAugment(m.pg, s.skillDir, s.hostTools, s.execPriv) // wire visible skills/MCP + traffic/orchestration host tools into the agent toolset
 		domainReg := buildDomainReg(m.Assets())
-		wireTools(m.pg, domainReg)   // built-in tools table: filter per agent + override description/schema + inject defaults
+		taskDomainReg := func(taskID int64) map[string]actool.CoreTool {
+			t, ok := m.Task(strconv.FormatInt(taskID, 10))
+			if !ok || t == nil || t.Store == nil {
+				return nil
+			}
+			ts := agent.NewToolSet(t.Store, "exploiter")
+			ts.SetTaskID(taskID)
+			if as := m.Assets(); as != nil {
+				ts.SetAssetStore(as, as.Companies())
+			}
+			ts.SetFindingRecorder(s.evidenceStore())
+			ts.SetWorkBase(m.dir)
+			reg := map[string]actool.CoreTool{}
+			for _, tool := range ts.AllDomainTools() {
+				reg[tool.Name()] = tool
+			}
+			return reg
+		}
+		agent.SetExecutorValidator(func(key string) bool {
+			a, err := m.pg.GetAgentByKey(key)
+			return err == nil && a != nil && a.Enabled && (a.Key == "worker" || a.PlannerExecutor)
+		})
+		wireTools(m.pg, domainReg, taskDomainReg)   // built-in tools table: filter per agent + override description/schema + inject defaults
 		seedPrompts(m.pg)            // seed built-in agent default prompt bodies into agent_prompts (only when empty)
 		warnBrokenSkills(s.skillDir) // surface skills whose frontmatter silently failed to parse
 		s.seedOrchestrationTools()   // seed P2 cross-task orchestration tools into the tools table (bindable per agent)

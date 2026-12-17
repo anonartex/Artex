@@ -508,6 +508,17 @@ func (s *Server) runConversationSync(c *db.Conversation, msg, busyKey string) {
 	s.runConversationTurn(ctx, cancel, c, msg, busyKey)
 }
 
+// runConversationSyncTask is runConversationSync for a trigger-fired session
+// bound to a task: it attaches the task id before the ChatAgent builds its
+// RunInfo, so task-scoped tools (report_finding etc.) work in the session.
+func (s *Server) runConversationSyncTask(c *db.Conversation, msg, busyKey string, taskID int64) {
+	ctx, cancel := s.conversationRunContext(c.ID, busyKey)
+	if taskID > 0 {
+		ctx = agent.WithChatTaskID(ctx, taskID)
+	}
+	s.runConversationTurn(ctx, cancel, c, msg, busyKey)
+}
+
 // Register cancellation before returning 202, so an immediate stop/delete cannot
 // miss a background goroutine which has not started yet.
 func (s *Server) conversationRunContext(id int64, busyKey string) (context.Context, context.CancelCauseFunc) {
@@ -865,7 +876,7 @@ func (s *Server) runTriggeredRun(item triggeredRun) {
 	s.chatMu.Lock()
 	s.chatBusy[busyKey] = true
 	s.chatMu.Unlock()
-	s.runConversationSync(c, msg, busyKey)
+	s.runConversationSyncTask(c, msg, busyKey, item.taskID)
 }
 
 // firstLine returns a single-line, length-capped preview (shared with summaries).

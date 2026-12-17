@@ -850,6 +850,28 @@ func (s *Server) agentsForTask(t *Task) *taskAgentBundle {
 	return bundle
 }
 
+// buildExecutorWorker builds a task worker bound to a registered executor agent.
+// It uses the same task execution framework as worker but reads the agent's own
+// prompt (Worker.effectiveAgentKey), skill visibility and tool bindings.
+func (s *Server) buildExecutorWorker(t *Task, key string) *agent.Worker {
+	rt := &taskLLMRuntime{s: s, taskID: t.ID, agentKey: key}
+	tx := transcript.NewStore(filepath.Join(s.m.dir, "transcripts"))
+	wk := agent.NewWorker(rt, "task-router", s.m.dir, tx, rt.CompactionWindow(), s.agentMaxTurns(key))
+	wk.SetAgentKey(key)
+	wk.SetFindingRecorder(s.evidenceStore())
+	wk.SetTriageClient(s.triageClient())
+	wk.SetCompactionWindowResolver(rt.CompactionWindow)
+	wk.SetNonStreaming(rt.nonStreaming)
+	wk.SetMaxTokens(rt.maxTokens)
+	wk.SetNoaEnabled(s.m.NoaCompactionEnabled)
+	wk.SetRunTimeout(time.Duration(s.agentRunSeconds(key)) * time.Second)
+	wk.SetProxy(s.m.ProxyAddr(), s.m.ProxyCACert())
+	wk.SetFactTraffic(s.m.traffic)
+	wk.SetWebSearch(s.webSearchFor(key))
+	wk.SetConstraintInject(s.constraintInjectWorker)
+	return wk
+}
+
 func (s *Server) syncTaskLLMState(pt *db.Task) {
 	if pt == nil {
 		return
