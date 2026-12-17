@@ -101,6 +101,7 @@ services:
       # `docker cp` rather than browsing ./data directly from Windows.
       - artex_data:/app/data
       - artex_keys:/app/keys
+      - ./skills:/app/skills
       # NOT mounting ./skills:/app/skills here (local-only deviation, not committed): on
       # Docker Desktop for Windows, a bind mount of a C:\Users\... path is reported to
       # the Linux container as mode 777 regardless of the real Windows ACLs, which
