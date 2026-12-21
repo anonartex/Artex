@@ -579,6 +579,8 @@ func (s *Server) seedOrchestrationTools() {
 		_ = s.m.PG().SeedTool(t.Name(), t.Description(), schema, bindings)
 	}
 	s.refreshBuiltinToolSchemas()
+	s.refreshAddIntentExecutorSchema()
+	s.ensurePlannerExecutorPrompt()
 	s.seedAutoDefaultBindings()
 	s.seedPlannerDefaultBindings()
 	s.seedPlannerListAssetsBinding()
@@ -719,6 +721,63 @@ func (s *Server) refreshBuiltinToolSchemas() {
 	}
 	_ = s.m.pg.SetSetting(flag, "true")
 	log.Printf("[tools] refreshed orchestration/platform tool schemas to code defaults (one-time)")
+}
+
+// refreshAddIntentExecutorSchema propagates the executor parameter into already-seeded
+// add_intent rows. SeedTool is first-insert-only and the broad schema-refresh flag is
+// already consumed on existing installs, so without this migration an upgraded DB keeps
+// the old schema that cannot express executor routing. One-time, guarded by its own flag.
+func (s *Server) refreshAddIntentExecutorSchema() {
+	const flag = "tool_schema_add_intent_executor_v1"
+	if v, _, _ := s.m.pg.GetSetting(flag); v == "true" {
+		return
+	}
+	for _, seed := range agent.BuiltinToolSeeds() {
+		if seed.Key != "add_intent" {
+			continue
+		}
+		schema, _ := json.Marshal(seed.Schema)
+		if err := s.m.pg.RefreshToolDefaults(seed.Key, seed.Desc, schema); err != nil {
+			log.Printf("[tools] refresh add_intent executor schema failed: %v", err)
+			return
+		}
+		_ = s.m.pg.SetSetting(flag, "true")
+		return
+	}
+}
+
+// ensurePlannerExecutorPrompt appends the executor-routing instructions to an
+// existing planner prompt that has no list_executors reference. It saves a new
+// prompt version (preserving the current text) rather than overwriting custom
+// prompts; fresh DBs already get the updated BuiltinPromptSeeds default.
+func (s *Server) ensurePlannerExecutorPrompt() {
+	const flag = "planner_prompt_executor_routing_v1"
+	if v, _, _ := s.m.pg.GetSetting(flag); v == "true" {
+		return
+	}
+	a, err := s.m.pg.GetAgentByKey("planner")
+	if err != nil || a == nil {
+		return
+	}
+	cur, err := s.m.pg.CurrentPrompt(a.ID)
+	if err != nil {
+		return
+	}
+	if strings.Contains(cur, "list_executors") {
+		_ = s.m.pg.SetSetting(flag, "true")
+		return
+	}
+	const routing = "\n\n**Executor routing (required)**:\n" +
+		"- Call list_executors before planning each round so you know the live executor keys. Do not assume the default worker is the only executor.\n" +
+		"- Set the executor field on add_intent: top-level executor for a single intent, or executor inside each intents[] item for a batch. The server validates the key against enabled planner_executor agents plus worker.\n" +
+		"- Routing: exploiter — exploit verification, weaponization, exploit chains, and proof-of-impact against a confirmed vulnerability; postex — post-exploitation on a demonstrated foothold (privilege escalation, credential harvesting, lateral movement, persistence, data exfiltration); webapp — web/API exploitation (auth flaws, IDOR, injection, SSRF, request smuggling, file inclusion/RCE, SAML); recon / people_osint — reconnaissance and OSINT enumeration; omit executor (or use worker) for generic work that does not fit a specialist.\n" +
+		"- If list_executors does not return an expected key, fall back to the default worker. Never invent executor keys.\n"
+	if _, err := s.m.pg.SavePrompt(a.ID, cur+routing, "add executor routing (migration)", "system"); err != nil {
+		log.Printf("[prompts] failed to append planner executor routing: %v", err)
+		return
+	}
+	_ = s.m.pg.SetSetting(flag, "true")
+	log.Printf("[prompts] planner prompt: appended executor routing block (one-time migration)")
 }
 
 // unbindGoalMetDefault removes goal_met's default "planner" binding ONCE (guarded by
