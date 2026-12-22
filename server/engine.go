@@ -2,6 +2,7 @@ package server
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"log"
@@ -156,6 +157,8 @@ type Engine struct {
 	// (for example an exhausted failover chain) — there is no global-pair fallback.
 	resolve              func(t *Task) (*agent.Planner, *agent.Worker)
 	resolveAuthoritative bool
+	// resolveExecutor builds a worker bound to a registered executor agent key.
+	resolveExecutor func(t *Task, key string) (*agent.Worker, error)
 	// readiness reports whether a global LLM provider is configured — the signal behind
 	// Ready()/the llm_configured indicator. Wired once at startup; nil → not ready.
 	readiness func() bool
@@ -802,6 +805,24 @@ func (e *Engine) SetAuthoritativeAgentResolver(fn func(t *Task) (*agent.Planner,
 	e.resolveAuthoritative = true
 }
 
+// SetExecutorResolver installs the resolver for planner-selected executor agents.
+func (e *Engine) SetExecutorResolver(fn func(t *Task, key string) (*agent.Worker, error)) {
+	e.resolveExecutor = fn
+}
+
+func intentExecutorKey(intent *db.Node) string {
+	if intent == nil {
+		return ""
+	}
+	var p struct {
+		Executor string `json:"executor"`
+	}
+	if err := json.Unmarshal(intent.Payload, &p); err != nil {
+		return ""
+	}
+	return strings.TrimSpace(p.Executor)
+}
+
 // snapshotFor returns the planner/worker a task should run on, from the task-router
 // resolver. nil,nil means the task is deliberately unavailable (e.g. an exhausted
 // failover chain); there is no global-pair fallback.
@@ -1177,6 +1198,15 @@ func (e *Engine) runWorkerStep(ctx context.Context, t *Task, name string, worker
 	intent, token := e.claimNext(t, name)
 	if intent == nil {
 		return false
+	}
+	if execKey := intentExecutorKey(intent); execKey != "" && execKey != "worker" && e.resolveExecutor != nil {
+		ew, err := e.resolveExecutor(t, execKey)
+		if err != nil || ew == nil {
+			log.Printf("[worker %s] task %s intent #%d executor %q unavailable: %v", name, t.ID, intent.ID, execKey, err)
+			_ = t.Store.SettleIntentClaimBlocked(intent.ID, token, "executor unavailable: "+execKey)
+			return true
+		}
+		worker = ew
 	}
 	log.Printf("[worker %s] task %s claimed intent #%d", name, t.ID, intent.ID)
 	return e.runIntent(ctx, t, name, worker, intent, token, "", "")

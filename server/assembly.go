@@ -223,12 +223,23 @@ func seedPrompts(pg *db.DB) {
 	}
 }
 
+// executorCoreTools are the minimum task-framework tools every planner executor
+// receives even without an explicit per-agent binding (writeback + basic reads).
+var executorCoreTools = map[string]bool{
+	"record_fact":      true,
+	"insert_assets":    true,
+	"report_finding":   true,
+	"list_assets":      true,
+	"list_findings":    true,
+	"node_detail":      true,
+}
+
 // wireTools seeds the built-in tool catalog (idempotent, first-insert only so page
 // edits survive restart) and wires the DB tools table into the agent runtime: at
 // tool-assembly time each built-in tool is filtered by its agent binding / enabled
 // flag and, if kept, wrapped so the model sees the DB-overridden description/schema
 // and default params get injected. MCP/skill/host tools have no row and pass through.
-func wireTools(pg *db.DB, domainReg map[string]actool.CoreTool) {
+func wireTools(pg *db.DB, domainReg map[string]actool.CoreTool, taskDomainReg ...func(int64) map[string]actool.CoreTool) {
 	agent.SetFindingTrafficBindingEnabled(func() bool { return pg.GetBool(settingAgentTrafficBinding, false) })
 	agent.SetTrafficCaptureEnabled(func() bool { return pg.GetBool(settingTrafficCapture, false) })
 	// Seed the built-in domain tools (first-insert only; DO NOTHING preserves edits).
@@ -267,6 +278,14 @@ func wireTools(pg *db.DB, domainReg map[string]actool.CoreTool) {
 			byKey[t.Key] = t
 		}
 		runInfo := agent.RunInfoFrom(ctx)
+		agentRow, _ := pg.GetAgentByKey(agentKey)
+		isExecutor := agentRow != nil && agentRow.Enabled && (agentRow.Key == "worker" || agentRow.PlannerExecutor)
+		activeDomainReg := domainReg
+		if runInfo.TaskID > 0 && len(taskDomainReg) > 0 && taskDomainReg[0] != nil {
+			if tr := taskDomainReg[0](runInfo.TaskID); len(tr) > 0 {
+				activeDomainReg = tr
+			}
+		}
 		resolve := func(t actool.CoreTool, row *db.Tool) actool.CoreTool {
 			var schema map[string]any
 			if len(row.Schema) > 0 {
@@ -281,7 +300,7 @@ func wireTools(pg *db.DB, domainReg map[string]actool.CoreTool) {
 				out = append(out, t)
 				continue
 			}
-			if !row.Enabled || !contains(row.Agents, agentKey) {
+			if !row.Enabled || (!contains(row.Agents, agentKey) && !(isExecutor && executorCoreTools[row.Key])) {
 				continue // disabled globally or not bound to this agent → drop
 			}
 			out = append(out, resolve(t, row))
@@ -291,7 +310,7 @@ func wireTools(pg *db.DB, domainReg map[string]actool.CoreTool) {
 		// and therefore never includes ToolSet-backed domain tools. Per-task instances
 		// in the base always win: inList is built from the original incoming list so a
 		// worker's own upsert_asset is never shadowed by the server-level registry copy.
-		if len(domainReg) > 0 {
+		if len(activeDomainReg) > 0 {
 			inList := make(map[string]bool, len(tools))
 			for _, t := range tools {
 				inList[t.Name()] = true
@@ -300,7 +319,7 @@ func wireTools(pg *db.DB, domainReg map[string]actool.CoreTool) {
 				if row.Kind == "shell" || !row.Enabled || !contains(row.Agents, agentKey) || inList[row.Key] {
 					continue
 				}
-				inst, ok := domainReg[row.Key]
+				inst, ok := activeDomainReg[row.Key]
 				if !ok {
 					continue // not a domain tool; custom/host tools are injected via hostTools()
 				}

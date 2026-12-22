@@ -572,6 +572,7 @@ type AgentDTO struct {
 	RunSecs          int    `json:"run_seconds"`
 	WebSearch        bool   `json:"web_search"`
 	InteractiveShell bool   `json:"interactive_shell"`
+	PlannerExecutor  bool   `json:"planner_executor"`
 	LLMProfileID     *int64 `json:"llm_profile_id"` // bound LLM profile; null = follow the task/global setting
 	// P3 post-trigger handling policy (only meaningful for custom agents).
 	TriggerRunMode     string `json:"trigger_run_mode"`
@@ -596,6 +597,7 @@ func agentDTO(a *db.Agent) AgentDTO {
 		RunSecs:            a.RunSecs,
 		WebSearch:          a.WebSearch,
 		InteractiveShell:   a.InteractiveShell,
+		PlannerExecutor:    a.PlannerExecutor,
 		LLMProfileID:       a.LLMProfileID,
 		TriggerRunMode:     a.TriggerRunMode,
 		TriggerMergeMode:   a.TriggerMergeMode,

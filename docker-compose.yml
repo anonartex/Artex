@@ -89,8 +89,8 @@ services:
       ARTEX_INTENT_BUDGET_TOKENS: ${ARTEX_INTENT_BUDGET_TOKENS:-}
       ARTEX_INTENT_BUDGET_TURNS: ${ARTEX_INTENT_BUDGET_TURNS:-}
     ports:
-      - "${ARTEX_BIND_ADDR:-127.0.0.1}:8787:8787"
-      - "127.0.0.1:8788:8788"
+      - "0.0.0.0:25058:8787"
+      - "127.0.0.1:25059:8788"
     volumes:
       # Named volumes, not ./data and ./keys bind mounts (local-only deviation, not
       # committed): Docker Desktop for Windows reports a C:\Users\... bind mount to the
@@ -101,6 +101,7 @@ services:
       # `docker cp` rather than browsing ./data directly from Windows.
       - artex_data:/app/data
       - artex_keys:/app/keys
+      - ./skills:/app/skills
       # NOT mounting ./skills:/app/skills here (local-only deviation, not committed): on
       # Docker Desktop for Windows, a bind mount of a C:\Users\... path is reported to
       # the Linux container as mode 777 regardless of the real Windows ACLs, which

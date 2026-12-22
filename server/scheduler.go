@@ -173,10 +173,46 @@ func (sc *Scheduler) fireFindings(triggers []*db.AgentTrigger) {
 		msgCtx := fmt.Sprintf("\n\n[This run was triggered by a task finding]\nFinding: [%s/%s] %s",
 			e.VulnClass, e.Severity, e.Summary)
 		for _, tr := range want {
+			if tr.AgentKey == db.FindingRetestAgentKey {
+				// A retest session must have a bound finding_retests row or
+				// get_finding_retest_context refuses; a plain trigger
+				// conversation has none. Start the retest flow properly.
+				sc.startAutoRetest(e.NodeID, tr.FindingMessage)
+				continue
+			}
 			sc.s.StartTriggeredRun(tr.AgentKey, fmt.Sprintf("Finding trigger · task#%d", e.TaskID), tr.FindingMessage+msgCtx, e.TaskID, true, e.TaskDesc, e.TaskGoal)
 		}
 	}
 	_ = sc.pg.SetSchedState(schedKeyLastFinding, strconv.FormatInt(maxID, 10))
+}
+
+// startAutoRetest starts a properly bound retest conversation for the finding
+// whose exploration node is nodeID. A trigger-fired retester chat has no
+// finding_retests row, so get_finding_retest_context would refuse it.
+func (sc *Scheduler) startAutoRetest(nodeID int64, notes string) {
+	var fid int64
+	if err := sc.pg.QueryRow(`SELECT id FROM findings WHERE node_id=$1 ORDER BY id DESC LIMIT 1`, nodeID).Scan(&fid); err != nil || fid <= 0 {
+		return
+	}
+	if sc.s.resolveChatAgent(&db.Conversation{AgentKey: db.FindingRetestAgentKey}) == nil {
+		return
+	}
+	if sc.s.ctx.Err() != nil {
+		return
+	}
+	retest, conv, created, err := sc.pg.CreateFindingRetest(context.Background(), fid, notes)
+	if err != nil {
+		log.Printf("[scheduler] auto-retest for finding %d failed: %v", fid, err)
+		return
+	}
+	if !created || conv == nil {
+		return
+	}
+	busyKey := sc.s.convBusyKey(conv.ID)
+	sc.s.chatMu.Lock()
+	sc.s.chatBusy[busyKey] = true
+	sc.s.chatMu.Unlock()
+	sc.s.runConversation(conv, retest.InitialMessage(), busyKey)
 }
 
 // fireGoals fires on_goal_met triggers for met goals not yet in the fired set.

@@ -61,6 +61,9 @@ type WebSearchOpts struct {
 }
 
 type Worker struct {
+	// agentKey selects the agent's own prompt (Config & Prompt), skills, tool
+	// bindings and turn/run limits. Empty or "worker" = built-in worker.
+	agentKey string
 	findingRecorder FindingRecorder
 	// triage is the advisory decision-model client for closed-list judgements,
 	// handed to the per-run ToolSet (see agent/triage.go). nil = off.
@@ -177,6 +180,17 @@ const settleWrapUpPrompt = "You are about to be terminated because your budget i
 
 func NewWorker(prov llm.Provider, model, workDir string, tx *transcript.Store, window, maxTurns int, extra ...actool.CoreTool) *Worker {
 	return &Worker{prov: prov, model: model, workDir: workDir, tx: tx, window: window, maxTurns: maxTurns, extraTools: extra}
+}
+
+// SetAgentKey makes this worker run the executor agent identified by key,
+// using that agent's prompt, skills and tool bindings instead of the built-in worker's.
+func (w *Worker) SetAgentKey(key string) { w.agentKey = key }
+
+func (w *Worker) effectiveAgentKey() string {
+	if w.agentKey != "" {
+		return w.agentKey
+	}
+	return "worker"
 }
 
 // defaultToolsExcept returns defaultTools(base) minus the named tools (by
@@ -416,8 +430,12 @@ func cachePrefixEnabled() bool {
 //   - dynamicHead = workerArtifactSpec(runDir) + noiseProfileBlock
 //
 // Custom DB prompts that reference {{.Now}} remain volatile inside staticPart.
-func workerSystemParts(proxyAddr, caCert, dataDir, runDir string) (staticPart, dynamicHead string) {
-	body := renderSystem("worker", workerDefaultTmpl, WorkerVars{ProxyAddr: proxyAddr, DataDir: dataDir, Now: nowStr()})
+func workerSystemParts(agentKey, proxyAddr, caCert, dataDir, runDir string) (staticPart, dynamicHead string) {
+	def := workerDefaultTmpl
+	if agentKey != "" && agentKey != "worker" {
+		def = DefaultAssistantPrompt
+	}
+	body := renderSystem(agentKey, def, WorkerVars{ProxyAddr: proxyAddr, DataDir: dataDir, Now: nowStr()})
 	// caCert is present only when the recording MITM is on, which is exactly when
 	// the traffic_* tools are registered — so it gates the traffic-tool note.
 	// Optional finding guidance is added for every role after tool resolution.
@@ -426,8 +444,8 @@ func workerSystemParts(proxyAddr, caCert, dataDir, runDir string) (staticPart, d
 	return staticPart, dynamicHead
 }
 
-func workerSystem(proxyAddr, caCert, dataDir, runDir string) string {
-	staticPart, dynamicHead := workerSystemParts(proxyAddr, caCert, dataDir, runDir)
+func workerSystem(agentKey, proxyAddr, caCert, dataDir, runDir string) string {
+	staticPart, dynamicHead := workerSystemParts(agentKey, proxyAddr, caCert, dataDir, runDir)
 	return staticPart + dynamicHead
 }
 
@@ -558,7 +576,7 @@ func (w *Worker) execute(ctx context.Context, name string, taskID int64, as *db.
 	// are kept as usual.
 	base = append(base, defaultToolsExcept(w.workDir, "MultiEdit", "Glob", "Grep")...)
 	ctx = WithRunInfo(ctx, RunInfo{TaskID: taskID, ExplorationID: explorationID(ts), IntentID: intent.ID})
-	tools, def, cleanup := AugmentTools(WithToolQuery(ctx, nodeSummary(intent)), "worker", base)
+	tools, def, cleanup := AugmentTools(WithToolQuery(ctx, nodeSummary(intent)), w.effectiveAgentKey(), base)
 	defer cleanup()
 
 	// The intent is the worker's [sole duty, an invariant across the whole run] → it
@@ -581,7 +599,7 @@ func (w *Worker) execute(ctx context.Context, name string, taskID int64, as *db.
 	ctx = intercept.WithReviewContext(ctx, runDir, intercept.ReviewBackground{})
 	workerEnv := newDataEnvelope()
 	overview := renderWorkerGraphOverview(tsx.graphOverviewData(), workerEnv)
-	staticPart, dynamicTail := workerSystemParts(w.proxyAddr, w.proxyCACert, w.workDir, runDir)
+	staticPart, dynamicTail := workerSystemParts(w.effectiveAgentKey(), w.proxyAddr, w.proxyCACert, w.workDir, runDir)
 	dynamicTail += frameLessonsBlock(w.lessonsBlock)
 	if w.wantConstraints() {
 		dynamicTail += constraintBlock(ts) // inject the operation constraints (if any) into the system prompt; the worker strictly obeys them during execution
@@ -620,7 +638,7 @@ func (w *Worker) execute(ctx context.Context, name string, taskID int64, as *db.
 	// decides the wrap-up prompt (see taskclock.go).
 	tc := taskClockFrom(ctx)
 	maxDur, clamped := clampMaxDuration(tc.DeadlineUnix, w.runTimeout)
-	settle := wrapupSettlement("worker", []string{"Bash"})
+	settle := wrapupSettlement(w.effectiveAgentKey(), []string{"Bash"})
 	if tc.DeadlineUnix > 0 {
 		settle = wrapupSettlementForTask("worker", []string{"Bash"}, clamped)
 	}
